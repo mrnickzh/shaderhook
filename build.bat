@@ -1,0 +1,1 @@
+g++ -shared -O2 -static-libgcc -static-libstdc++ -DMINHOOK_USE_CXX_EXCEPTION -Iminhook/include -Iminhook/src -Iminhook/src/hde -o mylib.dll shaderhook.cpp utils/num2ascii.c -x c++ minhook/src/hook.c minhook/src/buffer.c minhook/src/trampoline.c -x c minhook/src/hde/hde64.c
