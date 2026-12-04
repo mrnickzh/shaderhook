@@ -1,14 +1,22 @@
-CXXC = g++
-CXXFLAGS = -static -Wall -Wextra
+rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(subst *,%,$2),$d))
 
-app: main.o ManualMapInjection.o
-	$(CXXC) main.o ManualMapInjection.o -o app
+CXX = g++
+CXXFLAGS = -Wall -Wextra
+LDFLAGS = -static -static-libgcc -static-libstdc++
 
-main.o: main.cpp
-	$(CXXC) $(CXXFLAGS) -c main.cpp
+SRCS := $(wildcard *.cpp)
+OBJS := $(SRCS:.cpp=.o)
+TARGET := app
 
-ManualMapInjection.o: ManualMapInjection.cpp
-	$(CXXC) $(CXXFLAGS) -c ManualMapInjection.cpp
+all: $(TARGET)
+
+$(TARGET): $(OBJS)
+	$(CXX) $(OBJS) -o $@ $(LDFLAGS)
+
+%.o: %.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
-	rm -f *.o app
+	rm -f $(OBJS) $(TARGET)
+
+.PHONY: all clean

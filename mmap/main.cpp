@@ -6,15 +6,41 @@
 #include <Windows.h>
 #include <TlHelp32.h>
 
-/**
- * Example program demonstrating how to use the ManualMap DLL Injection library
- * 
- * This example shows:
- * 1. How to find a process by name
- * 2. How to load a DLL file into memory
- * 3. How to inject the DLL using manual mapping
- * 4. How to clean up after injection
- */
+bool launchBatchFile(const std::string& batFilePath) {
+    // Extra outer quotes ensure cmd.exe handles paths with spaces properly
+    std::string cmd = "cmd.exe /C \"" + batFilePath + "\"";
+
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    ZeroMemory(&si, sizeof(si));
+    si.cb = sizeof(si);
+    ZeroMemory(&pi, sizeof(pi));
+
+    // Use CREATE_NO_WINDOW to hide the black console window, 
+    // or 0 / CREATE_NEW_CONSOLE if you want to see batch output.
+    BOOL success = CreateProcessA(
+        nullptr,
+        &cmd[0],
+        nullptr,
+        nullptr,
+        FALSE,
+        CREATE_NO_WINDOW,
+        nullptr,
+        nullptr,
+        &si,
+        &pi
+    );
+
+    if (success) {
+        // Closing handles detaches the process; it keeps running while your C++ app continues
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+        return true;
+    }
+
+    std::cerr << "Failed to launch batch file. Error: " << GetLastError() << '\n';
+    return false;
+}
 
 // Helper function to find a process ID by process name
 DWORD FindProcessByName(const std::wstring& processName) {
@@ -59,22 +85,14 @@ std::vector<BYTE> LoadDllFile(const std::string& filePath) {
 }
 
 int main(int argc, char* argv[]) {
-    std::cout << "=================================================\n";
-    std::cout << "  ManualMap DLL Injection - Example Program\n";
-    std::cout << "=================================================\n\n";
+    std::cout << "Launching SZ...\n";
+	
+	launchBatchFile("sz_launch.bat");
+	
+	Sleep(5000);
     
-    // Check command line arguments
-    if (argc < 3) {
-        std::cout << "Usage: " << argv[0] << " <process_name> <dll_path>\n";
-        std::cout << "Example: " << argv[0] << " notepad.exe MyDll.dll\n\n";
-        std::cout << "Arguments:\n";
-        std::cout << "  process_name - Name of the target process (e.g., notepad.exe)\n";
-        std::cout << "  dll_path     - Path to the DLL to inject\n";
-        return 1;
-    }
-    
-    std::string processName = argv[1];
-    std::string dllPath = argv[2];
+    std::string processName = "stalzonew.exe";
+    std::string dllPath = "mylib.dll";
     
     std::cout << "Target Process: " << processName << "\n";
     std::cout << "DLL to Inject: " << dllPath << "\n\n";
@@ -134,19 +152,19 @@ int main(int argc, char* argv[]) {
     std::cout << "      DLL injected successfully!\n";
     std::cout << "      Active injections: " << Inject::GetTrackedInjectionCount() << "\n\n";
     
-    // Step 5: Wait and cleanup
-    std::cout << "[5/5] Press Enter to clean up and exit...\n";
-    std::cin.get();
+    // // Step 5: Wait and cleanup
+    // std::cout << "[5/5] Press Enter to clean up and exit...\n";
+    // std::cin.get();
     
-    std::cout << "      Performing cleanup...\n";
-    Inject::PerformCleanup();
-    std::cout << "      Cleanup complete\n\n";
+    // std::cout << "      Performing cleanup...\n";
+    // Inject::PerformCleanup();
+    // std::cout << "      Cleanup complete\n\n";
     
-    CloseHandle(hProcess);
+    // CloseHandle(hProcess);
     
-    std::cout << "=================================================\n";
-    std::cout << "  Injection completed successfully!\n";
-    std::cout << "=================================================\n";
+    // std::cout << "=================================================\n";
+    // std::cout << "  Injection completed successfully!\n";
+    // std::cout << "=================================================\n";
     
     return 0;
 }

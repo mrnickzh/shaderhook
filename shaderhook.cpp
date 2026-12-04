@@ -2,7 +2,9 @@
 #include <windows.h>
 #include <GL/gl.h>
 #include "minhook/include/MinHook.h"
+extern "C" {
 #include "utils/num2ascii.h"
+}
 
 #ifndef GL_VERTEX_SHADER
 #define GL_VERTEX_SHADER 0x8B31
@@ -10,18 +12,6 @@
 #ifndef GL_FRAGMENT_SHADER
 #define GL_FRAGMENT_SHADER 0x8B30
 #endif
-
-/* REPLACEMENT SHADER */
-const char* marker = "NUM_BONES";
-const char* repl = "#version 330\n"
-"out vec4 fragColor;\n"
-"void main()\n"
-"{\n"
-"    fragColor = vec4(1.0, 0.0, 0.0, 1.0);\n"
-// "    gl_FragDepth = 0.0;\n"
-"}"
-;
-/* REPLACEMENT SHADER */
 
 typedef PROC (WINAPI *proto_wglGetProcAddress)(LPCSTR);
 typedef void (APIENTRY *proto_glShaderSource)(GLuint, GLsizei, const char* const*, const GLint*);
@@ -45,6 +35,18 @@ static bool g_programPlayer[kMaxGlIds];
 
 static char g_fragmentSrc[kMaxGlIds][65536];
 static char g_patchedSrc[70000];
+
+void memoryset(char* dst, int val, int len) 
+{
+	if (len <= 0) { return; }
+
+	while(len > 0)
+	{
+		*dst = val;
+		dst++;
+		len--;
+	}
+}
 
 int strcomp(const char* first, const char* second) 
 {
@@ -118,6 +120,70 @@ void GatherSource(GLsizei count, const char* const* src, const GLint* len, char*
     if (outLen) *outLen = total;
 }
 
+/* SHADER PATCHES */
+
+static const char* buildPlayerFrag(GLuint frag) {
+	memoryset(g_patchedSrc, 0, 70000);
+    const char* src = g_fragmentSrc[frag];
+    int mainPos = findstr(src, "void main");
+
+    uint64_t out = 0;
+    int ok = true;
+    appendbytes(g_patchedSrc, sizeof(g_patchedSrc), &out, src, static_cast<size_t>(mainPos)) && ok;
+    ok = appendbytes(g_patchedSrc, sizeof(g_patchedSrc), &out, "void playerOrigMain", strlength("void playerOrigMain")) && ok;
+    ok = appendbytes(g_patchedSrc, sizeof(g_patchedSrc), &out, src + mainPos + strlength("void main"), strlength(src) - static_cast<size_t>(mainPos) - strlength("void main")) && ok;
+
+    if (!findstr(src, "uniform bool isAnimated")) {
+        ok = appendbytes(g_patchedSrc, sizeof(g_patchedSrc), &out, "\nuniform bool isAnimated;\n", strlength("\nuniform bool isAnimated;\n")) && ok;
+    }
+	if (!findstr(src, "uniform float weightsPerVertex")) {
+        ok = appendbytes(g_patchedSrc, sizeof(g_patchedSrc), &out, "\nuniform float weightsPerVertex;\n", strlength("\nuniform float weightsPerVertex;\n")) && ok;
+    }
+    if (!findstr(src, "smd_diffuseReplacePresent")) {
+        ok = appendbytes(g_patchedSrc, sizeof(g_patchedSrc), &out, "\nuniform float smd_diffuseReplacePresent;\n", strlength("\nuniform float smd_diffuseReplacePresent;\n")) && ok;
+    }
+    if (!findstr(src, "dbm_diffuseColorAndMaskStrength")) {
+        ok = appendbytes(g_patchedSrc, sizeof(g_patchedSrc), &out, "\nuniform vec4 dbm_diffuseColorAndMaskStrength;\n", strlength("\nuniform vec4 dbm_diffuseColorAndMaskStrength;\n")) && ok;
+    }
+    ok = appendbytes(g_patchedSrc, sizeof(g_patchedSrc), &out,
+    "void main() {\n"
+	"	gl_FragDepth = gl_FragCoord.z;\n"
+	"	playerOrigMain();\n"
+	"	if (isAnimated && weightsPerVertex > 1.5) {\n"
+	"		vec4 highlightColor = vec4(1.0, 0.0, 0.0, 1.0);\n"
+	"		fragColor = highlightColor;\n"
+	"		gl_FragDepth = 0.0;\n"
+	"	}\n"
+	"}\n",
+        strlength("void main() {\n"
+	"	gl_FragDepth = gl_FragCoord.z;\n"
+	"	playerOrigMain();\n"
+	"	if (isAnimated && weightsPerVertex > 1.5) {\n"
+	"		vec4 highlightColor = vec4(1.0, 0.0, 0.0, 1.0);\n"
+	"		fragColor = highlightColor;\n"
+	"		gl_FragDepth = 0.0;\n"
+	"	}\n"
+	"}\n")) && ok;
+    if (!ok) return (char*)0;
+    return g_patchedSrc;
+	
+	// "void main() {\n"
+	// "	gl_FragDepth = gl_FragCoord.z;\n"
+	// "	playerOrigMain();\n"
+	// "	if (isAnimated && weightsPerVertex > 1.5) {\n"
+	// "		bool playerMaterial = (smb_diffuseReplacePresent > 0.5) || (dbm_diffuseColorAndMaskStrength.a > 0.001);\n"
+	// "		vec4 highlightColor = playerMaterial ? vec4(1.0, 0.0, 0.0, 1.0) : vec4(0.0, 1.0, 1.0, 1.0);\n"
+	// "		fragColor = vec4(1.0, 0.0, 0.0, 1.0);\n"
+	// "		gl_FragDepth = 0.0;\n"
+	// "#if BLOOM\n"
+	// "		bloomColor = highlightColor;\n"
+	// "#endif\n"
+	// "	}\n"
+	// "}\n"
+}
+
+/* SHADER PATCHES */
+
 int setHook(void* proc, void* hook, void** orig) {
 	MH_STATUS st = MH_CreateHook(proc, hook, orig);
 
@@ -138,26 +204,6 @@ int setHook(void* proc, void* hook, void** orig) {
 	}
        
 	return 0;
-}
-
-static const char* buildPlayerFrag(GLuint frag) {
-    const char* src = g_fragmentSrc[frag];
-    int mainPos = findstr(src, "void main");
-
-    uint64_t out = 0;
-    int ok = true;
-    appendbytes(g_patchedSrc, sizeof(g_patchedSrc), &out, src, static_cast<size_t>(mainPos)) && ok;
-    ok = appendbytes(g_patchedSrc, sizeof(g_patchedSrc), &out, "void playerOrigMain", strlength("void playerOrigMain")) && ok;
-    ok = appendbytes(g_patchedSrc, sizeof(g_patchedSrc), &out, src + mainPos + strlength("void main"), strlength(src) - static_cast<size_t>(mainPos) - strlength("void main")) && ok;
-
-    if (!findstr(src, "uniform bool isAnimated")) {
-        ok = appendbytes(g_patchedSrc, sizeof(g_patchedSrc), &out, "\nuniform bool isAnimated;\n", strlength("\nuniform bool isAnimated;\n")) && ok;
-    }
-    ok = appendbytes(g_patchedSrc, sizeof(g_patchedSrc), &out,
-        "void main() { gl_FragDepth = gl_FragCoord.z; playerOrigMain(); if (isAnimated) { fragColor = vec4(1.0, 0.0, 0.0, 1.0); gl_FragDepth = 0.0; } }\n",
-        strlength("void main() { gl_FragDepth = gl_FragCoord.z; playerOrigMain(); if (isAnimated) { fragColor = vec4(1.0, 0.0, 0.0, 1.0); gl_FragDepth = 0.0; } }\n")) && ok;
-    if (!ok) return (char*)0;
-    return g_patchedSrc;
 }
 
 void APIENTRY Hook_glShaderSource(GLuint shader, GLsizei count, const char* const* string, const GLint* length) {
@@ -233,7 +279,7 @@ static void APIENTRY Hook_glLinkProgram(GLuint program) {
 				int repllen = strlength(repl);
 				g_origGlShaderSource(frag, 1, &repl, &repllen);
 				g_origGlCompileShader(frag);
-				OutputDebugStringA("[GOOD] shader replaced\n");
+				OutputDebugStringA("[GOOD] player shader replaced\n");
 			}
 			else {
 				OutputDebugStringA("[FAIL] repl zero\n");

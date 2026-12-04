@@ -1,0 +1,2 @@
+cd /d "D:\SteamLibrary\steamapps\common\STALZONE"
+"D:\SteamLibrary\steamapps\common\STALZONE\bin_ru\win64\java\bin\stalzonew.exe" -Dcountry.code=BY -classpath bin_ru/classes.jar;bin_ru/libs.jar;modassets;bin_ru/patchassets -XX:-PrintCommandLineFlags -Xmx3G -Djava.library.path=bin_ru/win64/java/bin -Dfile.encoding=UTF-8 -Dread_derived=true -DusePrestitchedAtlas=true -XX:+UseG1GC -XX:MaxGCPauseMillis=3 -Dgame_distributor=STEAM -Dpatch_assets_dir=bin_ru/patchassets exbo.stalcraft.engine.clientcore.Main
